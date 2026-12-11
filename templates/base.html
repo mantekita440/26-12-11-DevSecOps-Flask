@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Cibertools{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="cabecera">
+    <a class="marca" href="{{ url_for('index') }}">&gt;_ Cibertools</a>
+    <nav>
+      <a href="{{ url_for('index') }}">Herramientas</a>
+      <a class="boton" href="{{ url_for('crear') }}">+ Nueva</a>
+    </nav>
+  </header>
+
+  <main>
+    {% with mensajes = get_flashed_messages(with_categories=true) %}
+      {% for tipo, mensaje in mensajes %}
+        <p class="aviso {{ tipo }}">{{ mensaje }}</p>
+      {% endfor %}
+    {% endwith %}
+    {% block contenido %}{% endblock %}
+  </main>
+
+  <footer class="pie">
+    Cibertools · Práctica DevSecOps · Andrés Manteca Arcas 2REDES · versión {{ version }}
+  </footer>
+</body>
+</html>

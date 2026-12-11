@@ -1,0 +1,26 @@
+# Proxy inverso con HTTPS automático (Let's Encrypt) en Sauron: ~/stacks/caddy/docker-compose.yaml
+name: caddy
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"        # reto HTTP-01 de Let's Encrypt y redirección a HTTPS
+      - "443:443"      # HTTPS
+      - "443:443/udp"  # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data       # certificados y claves: NO borrar
+      - caddy_config:/config
+    networks:
+      - proxy
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  proxy:
+    external: true

@@ -1,0 +1,22 @@
+# Caddyfile de Sauron: ~/stacks/caddy/Caddyfile
+# Caddy pide y renueva solo los certificados de Let's Encrypt de cada subdominio.
+
+app.asir4life.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; form-action 'self'"
+		-Server
+	}
+
+	reverse_proxy cibertools-app:8000
+
+	log {
+		output stdout
+		format json
+	}
+}

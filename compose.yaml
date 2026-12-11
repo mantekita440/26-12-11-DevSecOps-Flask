@@ -1,0 +1,56 @@
+# Stack de producción de Cibertools en Sauron: ~/stacks/cibertools/compose.yaml
+# Caddy (stack aparte en ~/stacks/caddy) publica la app en https://app.asir4life.com
+name: cibertools
+
+services:
+  app:
+    image: ghcr.io/mantekita440/26-12-11-devsecops-flask:latest
+    container_name: cibertools-app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      SECRET_KEY: ${SECRET_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+      - proxy
+    # Endurecimiento del contenedor
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  db:
+    image: postgres:17-alpine
+    container_name: cibertools-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+volumes:
+  pgdata:
+
+networks:
+  # Red interna: la base de datos no tiene salida a Internet ni puertos publicados
+  backend:
+    internal: true
+  # Red compartida con Caddy (se crea una vez con: docker network create proxy)
+  proxy:
+    external: true

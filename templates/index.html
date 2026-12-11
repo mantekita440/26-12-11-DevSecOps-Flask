@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block contenido %}
+<section class="titulo-seccion">
+  <h1>Herramientas de ciberseguridad</h1>
+  <form class="buscador" method="get" action="{{ url_for('index') }}">
+    <input type="search" name="q" value="{{ q }}" maxlength="80" placeholder="Buscar por nombre">
+    <button type="submit">Buscar</button>
+  </form>
+</section>
+
+{% if herramientas %}
+<table>
+  <thead>
+    <tr><th>Nombre</th><th>Categoría</th><th>Descripción</th><th>Acciones</th></tr>
+  </thead>
+  <tbody>
+    {% for h in herramientas %}
+    <tr>
+      <td>
+        {% if h.url %}<a href="{{ h.url }}" target="_blank" rel="noopener noreferrer">{{ h.nombre }}</a>
+        {% else %}{{ h.nombre }}{% endif %}
+      </td>
+      <td><span class="etiqueta">{{ h.categoria }}</span></td>
+      <td>{{ h.descripcion }}</td>
+      <td class="acciones">
+        <a href="{{ url_for('editar', hid=h.id) }}">Editar</a>
+        <form method="post" action="{{ url_for('borrar', hid=h.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="peligro">Borrar</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="vacio">No hay herramientas{% if q %} que coincidan con «{{ q }}»{% endif %}.</p>
+{% endif %}
+{% endblock %}

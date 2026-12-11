@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }} · Cibertools{% endblock %}
+{% block contenido %}
+<h1>{{ titulo }}</h1>
+<form class="formulario" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <label for="nombre">Nombre</label>
+  <input id="nombre" name="nombre" maxlength="80" required value="{{ h.nombre or '' }}">
+
+  <label for="categoria">Categoría</label>
+  <select id="categoria" name="categoria" required>
+    {% for c in categorias %}
+    <option value="{{ c }}" {% if h.categoria == c %}selected{% endif %}>{{ c }}</option>
+    {% endfor %}
+  </select>
+
+  <label for="descripcion">Descripción</label>
+  <textarea id="descripcion" name="descripcion" maxlength="1000" rows="4">{{ h.descripcion or '' }}</textarea>
+
+  <label for="url">Web oficial</label>
+  <input id="url" name="url" type="url" maxlength="200" placeholder="https://" value="{{ h.url or '' }}">
+
+  <div class="botones">
+    <button type="submit">Guardar</button>
+    <a href="{{ url_for('index') }}">Cancelar</a>
+  </div>
+</form>
+{% endblock %}
