@@ -1,0 +1,180 @@
+# Pipeline DevSecOps de Cibertools
+# lint -> test -> build -> scan -> deploy  (encadenadas con needs: si una falla, las siguientes no se ejecutan)
+name: CI/CD DevSecOps
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Permisos mínimos para todo el workflow; build amplía solo lo que necesita
+permissions:
+  contents: read
+
+# Evita dos despliegues a la vez si se hacen dos push seguidos
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # GHCR exige el nombre en minúsculas
+  IMAGE: ghcr.io/mantekita440/26-12-11-devsecops-flask
+  APP_URL: https://app.asir4life.com
+
+# Las actions de terceros van fijadas por SHA de commit (no por etiqueta) para evitar
+# ataques a la cadena de suministro como el que sufrió trivy-action en marzo de 2026.
+jobs:
+  lint:
+    name: 1 · Lint (Ruff + Hadolint)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Ruff (código Python)
+        run: |
+          pip install ruff==0.17.7
+          ruff check --output-format=github .
+
+      - name: Hadolint (Dockerfile)
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+  test:
+    name: 2 · Test (pytest)
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements-dev.txt
+
+      - name: Ejecutar pruebas
+        run: pytest
+
+  build:
+    name: 3 · Build y publicación en GHCR
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Iniciar sesión en GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Etiqueta SHA siempre; latest solo en main (un PR nunca debe cambiar lo que hay en producción)
+      - name: Calcular etiquetas
+        id: etiquetas
+        run: |
+          TAGS="${IMAGE}:${GITHUB_SHA}"
+          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            TAGS="${TAGS},${IMAGE}:latest"
+          fi
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+          echo "Etiquetas: ${TAGS}"
+
+      - name: Construir y publicar la imagen
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.etiquetas.outputs.tags }}
+          build-args: APP_VERSION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  scan:
+    name: 4 · Scan (Trivy)
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Analizar la imagen publicada con Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          # Credenciales de solo lectura por si el paquete de GHCR fuera privado
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          severity: CRITICAL
+          exit-code: "1"
+          format: table
+
+  deploy:
+    name: 5 · Deploy en Sauron
+    needs: scan
+    # Solo en push a main; nunca en pull requests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: produccion
+      url: https://app.asir4life.com
+    steps:
+      - name: Preparar la clave SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Desplegar con docker compose
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "${SSH_USER}@${SSH_HOST}" \
+            'set -e
+             cd ~/stacks/cibertools
+             git pull --ff-only
+             docker compose pull
+             docker compose up -d
+             docker image prune -f'
+
+      - name: Comprobar que /health responde 200
+        run: |
+          curl --fail --silent --show-error --max-time 10 \
+               --retry 12 --retry-delay 5 --retry-all-errors \
+               "${APP_URL}/health"
+
+      - name: Borrar la clave SSH del runner
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
