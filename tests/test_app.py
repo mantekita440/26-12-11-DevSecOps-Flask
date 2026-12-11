@@ -83,7 +83,3 @@ def test_xss_se_escapa(client):
     )
     respuesta = client.get("/")
     assert b"<script>alert(1)</script>" not in respuesta.data
-
-
-def test_fallo_a_proposito():
-    assert 1 + 1 == 3
