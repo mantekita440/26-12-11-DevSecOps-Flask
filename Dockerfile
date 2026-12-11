@@ -15,7 +15,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Usuario sin privilegios para ejecutar la aplicación
-RUN addgroup -S app && adduser -S -G app -H -h /app app
+RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app -H -h /app app
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
@@ -25,7 +25,7 @@ COPY app.py .
 COPY templates/ templates/
 COPY static/ static/
 
-USER app
+USER 10001:10001
 
 EXPOSE 8000
 
